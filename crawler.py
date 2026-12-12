@@ -1,5 +1,6 @@
 import json
 import time
+import re
 from urllib.parse import urljoin
 
 import requests
@@ -11,11 +12,16 @@ HEADERS = {"User-Agent": "LibraryRecommenderNYU (rk5656@nyu.edu)"}
 DELAY = 1.5 #politeness
 MAILTO = "rk5656@nyu.edu"
 
-def get(url, params=None):
-    time.sleep(DELAY) #be polite
-    r=requests.get(url, params=params, headers=HEADERS, timeout=20)
-    r.raise_for_status() #did it fail
-    return r
+def get(url, params=None,retries=3):
+    for attempt in range(retries):
+        try: 
+            time.sleep(DELAY) #be polite
+            r=requests.get(url, params=params, headers=HEADERS, timeout=20)
+            r.raise_for_status() #did it fail
+            return r
+        except requests.RequestException as e:
+            print("  retry", attempt + 1, "for", url, "-", type(e).__name__)
+    raise RuntimeError(f"Failed to get {url} after {retries} attempts")
 
 
 #faculty 
@@ -49,7 +55,36 @@ def get_faculty(max_pages):
     
     return people
 
-people=get_faculty(max_pages=2)
-print(len(people))
-for p in people[:5]:
-    print(p)
+def scrape_profile(person): 
+    soup = BeautifulSoup(get(person["url"]).text, "html.parser")
+    el=soup.select_one("div.field--name-field-styled-text")
+    text=el.get_text("",strip=True) if el else ""
+    person["interests"]=re.sub(r"([a-z])([A-Z])", r"\1 \2",text)
+    return person
+
+people = get_faculty(max_pages=300)
+#links for each faculty member
+with open("faculty_links.json") as f: 
+    people = json.load(f)
+print("Loaded:", len(people), "| Already scraped:", sum("interests" in p for p in people))#profiles for faculty members
+failed = []
+for i,p in enumerate(people):
+    if "interests" in p: 
+        continue
+    try: 
+        scrape_profile(p)
+    except RuntimeError:
+        p["interests"]=""
+        failed.append(p["url"])
+    if i%25==0:
+        print(i,"done")
+        with open("faculty_links.json", "w") as f:
+            json.dump(people, f, indent=2)
+
+with open("faculty_rs.json","w") as f: 
+    json.dump(people, f,indent=2)
+
+kept=[p for p in people if len(p["interests"]) > 50]
+with open("faculty_kept.json","w") as f:
+    json.dump(kept, f, indent=2)
+print("With bios:", len(kept)," Failed:", len(failed))
