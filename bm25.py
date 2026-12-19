@@ -72,11 +72,28 @@ def recencyboost(pid):
     return (year-min_y)/(max_y-min_y) if max_y > min_y else 1.0
 
 
-def rankboth(name, k=10, alpha=0.8):
+def rankboth(name, k=10, alpha=0.8): #recency is only a 20% bosost
     q = tokenize(" ".join(queries[name]))
     raw = {pid: bm25(q,pid) for pid in professor_papers[name]}
-    top = max(raw.values()) or 1
+    top = max(raw.values()) or 1 #idk i neded to decide whether i want a diff algo for this instead
     without_recency = sorted(raw,key=raw.get,reverse=True)[:k]
     final = {pid: alpha*raw[pid]/top+(1-alpha)*recencyboost(pid) for pid in raw}
     now_boosted=sorted(final,key=final.get,reverse=True)[:k]
     return without_recency, now_boosted
+
+
+rankings = {}
+
+
+for name in queries: 
+    if not professor_papers[name]:
+        continue 
+    withboost,withoutboost = rankboth(name)
+    rankings[name]={
+        "withboost": [{"id": pid, "title": papers[pid]["title"], "year": papers[pid]["date"]} for pid in withboost],
+        "withoutboost": [{"id": pid, "title": papers[pid]["title"], "year": papers[pid]["date"]} for pid in withoutboost]
+    }
+
+with open("rankings.json", "w") as f:
+    json.dump(rankings, f, indent=2)
+print("Rankings locked for ", len(rankings), "professors")
