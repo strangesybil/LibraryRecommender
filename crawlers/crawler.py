@@ -58,33 +58,33 @@ def get_faculty(max_pages):
 def scrape_profile(person): 
     soup = BeautifulSoup(get(person["url"]).text, "html.parser")
     el=soup.select_one("div.field--name-field-styled-text")
-    text=el.get_text("",strip=True) if el else ""
-    person["interests"]=re.sub(r"([a-z])([A-Z])", r"\1 \2",text)
+    text=el.get_text(" ",strip=True) if el else ""
+    person["bio"]=re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+    label=soup.find(string=lambda s: s and "Research Interests" in s)
+    ri=soup.select_one("div.field--name-field-research-interests .field__item")
+    person["research_interests"]=ri.get_text("",strip=True) if ri else ""
     return person
 
-people = get_faculty(max_pages=300)
 #links for each faculty member
 with open("faculty_links.json") as f: 
     people = json.load(f)
-print("Loaded:", len(people), "| Already scraped:", sum("interests" in p for p in people))#profiles for faculty members
+print("Loaded:", len(people))#profiles for faculty members
 failed = []
 for i,p in enumerate(people):
-    if "interests" in p: 
+    if "research_interests" in p: 
         continue
     try: 
         scrape_profile(p)
     except RuntimeError:
-        p["interests"]=""
+        p["research_interests"]=""
         failed.append(p["url"])
     if i%25==0:
         print(i,"done")
         with open("faculty_links.json", "w") as f:
             json.dump(people, f, indent=2)
 
-with open("faculty_rs.json","w") as f: 
+with open("faculty_links.json","w") as f: 
     json.dump(people, f,indent=2)
 
-kept=[p for p in people if len(p["interests"]) > 50]
-with open("faculty_kept.json","w") as f:
-    json.dump(kept, f, indent=2)
-print("With bios:", len(kept)," Failed:", len(failed))
+kept = [p for p in people if len(p.get("bio", "")) + len(p.get("research_interests", "")) > 50]
+print("Kept:", len(kept)," Failed:", len(failed))
